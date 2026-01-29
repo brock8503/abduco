@@ -69,6 +69,7 @@ enum PacketType {
 	MSG_RESIZE  = 3,
 	MSG_EXIT    = 4,
 	MSG_PID     = 5,
+	MSG_FOCUS   = 6,
 };
 
 typedef struct {
@@ -121,7 +122,7 @@ typedef struct {
 static Server server = { .running = true, .exit_status = -1, .host = "@localhost" };
 static Client client;
 static struct termios orig_term, cur_term;
-static bool has_term, alternate_buffer, quiet, passthrough;
+static bool has_term, alternate_buffer, quiet, passthrough, no_altscreen;
 
 static struct sockaddr_un sockaddr = {
 	.sun_family = AF_UNIX,
@@ -223,7 +224,7 @@ static void die(const char *s) {
 }
 
 static void usage(void) {
-	fprintf(stderr, "usage: abduco [-a|-A|-c|-n] [-p] [-r] [-q] [-l] [-f] [-e detachkey] name command\n");
+	fprintf(stderr, "usage: abduco [-a|-A|-c|-n] [-p] [-r] [-q] [-l] [-f] [-s] [-e detachkey] name command\n");
 	exit(EXIT_FAILURE);
 }
 
@@ -606,7 +607,7 @@ int main(int argc, char *argv[]) {
 	server.name = basename(argv[0]);
 	gethostname(server.host+1, sizeof(server.host) - 1);
 
-	while ((opt = getopt(argc, argv, "aAclne:fpqrv")) != -1) {
+	while ((opt = getopt(argc, argv, "aAclne:fpqrvs")) != -1) {
 		switch (opt) {
 		case 'a':
 		case 'A':
@@ -635,6 +636,9 @@ int main(int argc, char *argv[]) {
 			break;
 		case 'l':
 			client.flags |= CLIENT_LOWPRIORITY;
+			break;
+		case 's':
+			no_altscreen = true;
 			break;
 		case 'v':
 			puts("abduco-"VERSION" © 2013-2018 Marc André Tanner");

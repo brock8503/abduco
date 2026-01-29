@@ -25,7 +25,7 @@ static void client_restore_terminal(void) {
 	if (!has_term)
 		return;
 	tcsetattr(STDIN_FILENO, TCSAFLUSH, &orig_term);
-	if (alternate_buffer) {
+	if (alternate_buffer && !no_altscreen) {
 		printf("\033[?25h\033[?1049l");
 		fflush(stdout);
 		alternate_buffer = false;
@@ -48,7 +48,7 @@ static void client_setup_terminal(void) {
 	cur_term.c_cc[VTIME] = 0;
 	tcsetattr(STDIN_FILENO, TCSANOW, &cur_term);
 
-	if (!alternate_buffer) {
+	if (!alternate_buffer && !no_altscreen) {
 		printf("\033[?1049h\033[H");
 		fflush(stdout);
 		alternate_buffer = true;
@@ -130,6 +130,13 @@ static int client_mainloop(void) {
 					client_send_packet(&pkt);
 					close(server.socket);
 					return -1;
+				} else if (KEY_FOCUS && pkt.u.msg[0] == KEY_FOCUS) {
+					Packet focus_pkt = {
+						.type = MSG_FOCUS,
+						.len = 0,
+					};
+					client_send_packet(&focus_pkt);
+					client.need_resize = true;
 				} else if (!(client.flags & CLIENT_READONLY)) {
 					client_send_packet(&pkt);
 				}

@@ -30,6 +30,21 @@ static void server_sink_client() {
 	dst->next = target;
 }
 
+static void server_focus_client(Client *target) {
+	if (!server.clients || target == server.clients)
+		return;
+	/* Find and remove target from list */
+	for (Client **prev = &server.clients; *prev; prev = &(*prev)->next) {
+		if (*prev == target) {
+			*prev = target->next;
+			break;
+		}
+	}
+	/* Insert at front */
+	target->next = server.clients;
+	server.clients = target;
+}
+
 static void server_mark_socket_exec(bool exec, bool usr) {
 	struct stat sb;
 	if (stat(sockaddr.sun_path, &sb) == -1)
@@ -243,6 +258,17 @@ static void server_mainloop(void) {
 					/* fall through */
 				case MSG_DETACH:
 					c->state = STATE_DISCONNECTED;
+					break;
+				case MSG_FOCUS:
+					server_focus_client(c);
+					/* Request resize from the now-primary client */
+					{
+						Packet resize_pkt = {
+							.type = MSG_RESIZE,
+							.len = 0,
+						};
+						server_send_packet(c, &resize_pkt);
+					}
 					break;
 				default: /* ignore package */
 					break;

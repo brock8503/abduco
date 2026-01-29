@@ -5,6 +5,8 @@ static char KEY_DETACH = CTRL('\\');
 /* redraw key to send a SIGWINCH signal to underlying process
  * (set to 0 to disable the redraw key) */
 static char KEY_REDRAW = 0;
+/* focus key to become the primary client controlling terminal size */
+static char KEY_FOCUS = CTRL(']');
 /* Where to place the "abduco" directory storing all session socket files.
  * The first directory to succeed is used. */
 static struct Dir {
