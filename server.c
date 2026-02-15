@@ -139,12 +139,67 @@ static void server_pty_died_handler(int sig) {
 	while ((pid = waitpid(-1, &server.exit_status, WNOHANG)) != 0) {
 		if (pid == -1)
 			break;
+		if (server.restarting)
+			break;
 		server.exit_status = WEXITSTATUS(server.exit_status);
 		server_mark_socket_exec(true, false);
 	}
 
-	debug("server pty died: %d\n", server.exit_status);
+	if (!server.restarting)
+		debug("server pty died: %d\n", server.exit_status);
 	errno = errsv;
+}
+
+static void server_restart_process(void) {
+	if (!server.argv) {
+		debug("server-restart: no argv stored\n");
+		return;
+	}
+
+	server.restarting = 1;
+
+	/* send SIGTERM to the child process group */
+	kill(-server.pid, SIGTERM);
+
+	/* brief wait for graceful shutdown */
+	int status;
+	pid_t pid;
+	struct timespec ts = { .tv_sec = 0, .tv_nsec = 100000000 }; /* 100ms */
+	nanosleep(&ts, NULL);
+
+	pid = waitpid(server.pid, &status, WNOHANG);
+	if (pid == 0) {
+		/* still alive, force kill */
+		kill(-server.pid, SIGKILL);
+		waitpid(server.pid, &status, 0);
+	}
+
+	/* close old pty */
+	close(server.pty);
+
+	/* fork new child process with new pty */
+	pid = forkpty(&server.pty, NULL, NULL, &server.winsize);
+	switch (pid) {
+	case 0: /* child */
+		execvp(server.argv[0], server.argv);
+		_exit(EXIT_FAILURE);
+		break;
+	case -1: /* forkpty failed */
+		debug("server-restart: forkpty failed: %s\n", strerror(errno));
+		server.running = false;
+		server.restarting = 0;
+		return;
+	default: /* parent = server */
+		server.pid = pid;
+		server.exit_status = -1;
+		server.running = true;
+		server.read_pty = true;
+		server.restarting = 0;
+		/* send SIGWINCH to set terminal size */
+		kill(-server.pid, SIGWINCH);
+		debug("server-restart: new pid %d\n", (int)server.pid);
+		break;
+	}
 }
 
 static void server_sigterm_handler(int sig) {
@@ -252,6 +307,9 @@ static void server_mainloop(void) {
 						ioctl(server.pty, TIOCSWINSZ, &ws);
 					}
 					kill(-server.pid, SIGWINCH);
+					break;
+				case MSG_RESTART:
+					server_restart_process();
 					break;
 				case MSG_EXIT:
 					exit_packet_delivered = true;

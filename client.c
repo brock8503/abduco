@@ -137,6 +137,10 @@ static int client_mainloop(void) {
 					};
 					client_send_packet(&focus_pkt);
 					client.need_resize = true;
+				} else if (KEY_RESTART && pkt.u.msg[0] == KEY_RESTART) {
+					pkt.type = MSG_RESTART;
+					pkt.len = 0;
+					client_send_packet(&pkt);
 				} else if (!(client.flags & CLIENT_READONLY)) {
 					client_send_packet(&pkt);
 				}

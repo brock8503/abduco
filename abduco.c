@@ -70,6 +70,7 @@ enum PacketType {
 	MSG_EXIT    = 4,
 	MSG_PID     = 5,
 	MSG_FOCUS   = 6,
+	MSG_RESTART = 7,
 };
 
 typedef struct {
@@ -113,10 +114,12 @@ typedef struct {
 	struct winsize winsize;
 	pid_t pid;
 	volatile sig_atomic_t running;
+	volatile sig_atomic_t restarting;
 	const char *name;
 	const char *session_name;
 	char host[255];
 	bool read_pty;
+	char * const *argv;
 } Server;
 
 static Server server = { .running = true, .exit_status = -1, .host = "@localhost" };
@@ -480,6 +483,7 @@ static bool create_session(const char *name, char * const argv[]) {
 				if (read_all(server_pipe[0], errormsg, sizeof(errormsg)) > 0)
 					_exit(EXIT_FAILURE);
 				close(server_pipe[0]);
+				server.argv = argv;
 				server_mainloop();
 				break;
 			}

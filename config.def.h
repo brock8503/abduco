@@ -7,6 +7,9 @@ static char KEY_DETACH = CTRL('\\');
 static char KEY_REDRAW = 0;
 /* focus key to become the primary client controlling terminal size */
 static char KEY_FOCUS = CTRL(']');
+/* restart key to restart the process without disconnecting clients
+ * (set to 0 to disable the restart key) */
+static char KEY_RESTART = 0x1e; /* Ctrl+^ */
 /* Where to place the "abduco" directory storing all session socket files.
  * The first directory to succeed is used. */
 static struct Dir {
