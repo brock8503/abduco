@@ -227,7 +227,7 @@ static void die(const char *s) {
 }
 
 static void usage(void) {
-	fprintf(stderr, "usage: abduco [-a|-A|-c|-n] [-p] [-r] [-q] [-l] [-f] [-s] [-e detachkey] name command\n");
+	fprintf(stderr, "usage: abduco [-a|-A|-c|-n|-k] [-p] [-r] [-q] [-l] [-f] [-s] [-e detachkey] name command\n");
 	exit(EXIT_FAILURE);
 }
 
@@ -563,6 +563,21 @@ static int session_comparator(const struct dirent **a, const struct dirent **b) 
 	return sa.st_atime < sb.st_atime ? -1 : 1;
 }
 
+static int kill_session(const char *name) {
+	pid_t pid = session_exists(name);
+	if (!pid) {
+		fprintf(stderr, "%s: no active session with name: %s\n", server.name, name);
+		return 1;
+	}
+	if (kill(pid, SIGTERM) == -1) {
+		fprintf(stderr, "%s: failed to kill session '%s' (pid %d): %s\n",
+			server.name, name, pid, strerror(errno));
+		return 1;
+	}
+	printf("%s: session '%s' (pid %d) terminated\n", server.name, name, pid);
+	return 0;
+}
+
 static int list_session(void) {
 	if (!create_socket_dir(&sockaddr))
 		return 1;
@@ -611,11 +626,12 @@ int main(int argc, char *argv[]) {
 	server.name = basename(argv[0]);
 	gethostname(server.host+1, sizeof(server.host) - 1);
 
-	while ((opt = getopt(argc, argv, "aAclne:fpqrvs")) != -1) {
+	while ((opt = getopt(argc, argv, "aAcklne:fpqrvs")) != -1) {
 		switch (opt) {
 		case 'a':
 		case 'A':
 		case 'c':
+		case 'k':
 		case 'n':
 			action = opt;
 			break;
@@ -688,6 +704,9 @@ int main(int argc, char *argv[]) {
 	}
 
 	server.read_pty = (action == 'n');
+
+	if (action == 'k')
+		return kill_session(server.session_name);
 
 	redo:
 	switch (action) {
