@@ -195,8 +195,11 @@ static void server_restart_process(void) {
 		server.running = true;
 		server.read_pty = true;
 		server.restarting = 0;
-		/* send SIGWINCH to set terminal size */
-		kill(-server.pid, SIGWINCH);
+		{
+			pid_t pgrp = tcgetpgrp(server.pty);
+			if (pgrp > 0)
+				kill(-pgrp, SIGWINCH);
+		}
 		debug("server-restart: new pid %d\n", (int)server.pid);
 		break;
 	}
@@ -306,7 +309,11 @@ static void server_mainloop(void) {
 						ws.ws_col = client_packet.u.ws.cols;
 						ioctl(server.pty, TIOCSWINSZ, &ws);
 					}
-					kill(-server.pid, SIGWINCH);
+					{
+						pid_t pgrp = tcgetpgrp(server.pty);
+						if (pgrp > 0)
+							kill(-pgrp, SIGWINCH);
+					}
 					break;
 				case MSG_RESTART:
 					server_restart_process();
