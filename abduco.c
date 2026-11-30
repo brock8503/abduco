@@ -118,6 +118,7 @@ typedef struct {
 	const char *name;
 	const char *session_name;
 	char host[255];
+	char cwd[PATH_MAX];
 	bool read_pty;
 	char * const *argv;
 } Server;
@@ -467,6 +468,7 @@ static bool create_session(const char *name, char * const argv[]) {
 				sa.sa_handler = SIG_IGN;
 				sigaction(SIGPIPE, &sa, NULL);
 				sigaction(SIGHUP, &sa, NULL);
+				getcwd(server.cwd, sizeof(server.cwd));
 				if (chdir("/") == -1)
 					_exit(EXIT_FAILURE);
 			#ifdef NDEBUG

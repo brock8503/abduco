@@ -178,9 +178,16 @@ static void server_restart_process(void) {
 	close(server.pty);
 
 	/* fork new child process with new pty */
-	pid = forkpty(&server.pty, NULL, NULL, &server.winsize);
+	pid = forkpty(&server.pty, NULL, &server.term, &server.winsize);
 	switch (pid) {
 	case 0: /* child */
+		close(server.socket);
+		for (Client *c = server.clients; c; c = c->next)
+			close(c->socket);
+		signal(SIGPIPE, SIG_DFL);
+		signal(SIGHUP, SIG_DFL);
+		if (server.cwd[0])
+			chdir(server.cwd);
 		execvp(server.argv[0], server.argv);
 		_exit(EXIT_FAILURE);
 		break;
@@ -308,6 +315,8 @@ static void server_mainloop(void) {
 						ws.ws_row = client_packet.u.ws.rows;
 						ws.ws_col = client_packet.u.ws.cols;
 						ioctl(server.pty, TIOCSWINSZ, &ws);
+						server.winsize.ws_row = client_packet.u.ws.rows;
+						server.winsize.ws_col = client_packet.u.ws.cols;
 					}
 					{
 						pid_t pgrp = tcgetpgrp(server.pty);
