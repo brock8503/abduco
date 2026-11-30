@@ -132,6 +132,14 @@ static bool server_send_packet(Client *c, Packet *pkt) {
 	return false;
 }
 
+static void server_winch(void) {
+	pid_t pgrp = tcgetpgrp(server.pty);
+	if (pgrp > 0)
+		kill(-pgrp, SIGWINCH);
+}
+
+#include "reflow.c"
+
 static void server_pty_died_handler(int sig) {
 	int errsv = errno;
 	pid_t pid;
@@ -274,12 +282,24 @@ static void server_mainloop(void) {
 		int fdmax = new_fdmax;
 		fd_set readfds = new_readfds;
 		fd_set writefds = new_writefds;
+		fd_set readfds_all = new_readfds, writefds_all = new_writefds;
+		int fdmax_all = new_fdmax;
 		FD_SET_MAX(server.socket, &readfds, fdmax);
 
-		if (select(fdmax+1, &readfds, &writefds, NULL, NULL) == -1) {
+		struct timeval tv;
+		int ready = select(fdmax+1, &readfds, &writefds, NULL, reflow_timeout(&tv));
+		if (ready == -1) {
 			if (errno == EINTR)
 				continue;
 			die("server-mainloop");
+		}
+		if (ready == 0) {
+			/* timed out: only a repaint step is due */
+			reflow_tick();
+			new_readfds = readfds_all;
+			new_writefds = writefds_all;
+			new_fdmax = fdmax_all;
+			continue;
 		}
 
 		FD_ZERO(&new_readfds);
@@ -295,6 +315,8 @@ static void server_mainloop(void) {
 
 		if (FD_ISSET(server.pty, &readfds))
 			pty_data = server_read_pty(&server_packet);
+		if (pty_data && reflow_output(server_packet.u.msg, server_packet.len))
+			pty_data = false;
 
 		for (Client **prev_next = &server.clients, *c = server.clients; c;) {
 			if (FD_ISSET(c->socket, &readfds) && server_recv_packet(c, &client_packet)) {
@@ -311,21 +333,22 @@ static void server_mainloop(void) {
 					c->state = STATE_ATTACHED;
 					if (!(c->flags & CLIENT_READONLY) && c == server.clients) {
 						debug("server-ioct: TIOCSWINSZ\n");
+						unsigned short old_cols = server.winsize.ws_col;
 						struct winsize ws = { 0 };
 						ws.ws_row = client_packet.u.ws.rows;
 						ws.ws_col = client_packet.u.ws.cols;
 						ioctl(server.pty, TIOCSWINSZ, &ws);
 						server.winsize.ws_row = client_packet.u.ws.rows;
 						server.winsize.ws_col = client_packet.u.ws.cols;
+						reflow_resized(old_cols, ws.ws_col);
 					}
-					{
-						pid_t pgrp = tcgetpgrp(server.pty);
-						if (pgrp > 0)
-							kill(-pgrp, SIGWINCH);
-					}
+					server_winch();
 					break;
 				case MSG_RESTART:
 					server_restart_process();
+					break;
+				case MSG_REFLOW:
+					reflow_requested();
 					break;
 				case MSG_EXIT:
 					exit_packet_delivered = true;
@@ -389,6 +412,8 @@ static void server_mainloop(void) {
 
 		if (server.running && server.read_pty)
 			FD_SET_MAX(server.pty, &new_readfds, new_fdmax);
+
+		reflow_tick();
 	}
 
 	exit(EXIT_SUCCESS);

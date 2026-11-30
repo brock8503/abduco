@@ -10,6 +10,15 @@ static char KEY_FOCUS = CTRL(']');
 /* restart key to restart the process without disconnecting clients
  * (set to 0 to disable the restart key) */
 static char KEY_RESTART = 0x1e; /* Ctrl+^ */
+/* reflow key to repaint the history at the current width now, in sessions
+ * created with -R (set to 0 to disable the reflow key) */
+static char KEY_REFLOW = 0;
+/* -R tall repaint: timing and limits */
+#define REFLOW_SETTLE_MS  150   /* wait this long after the last resize */
+#define REFLOW_FIRST_MS   500   /* how long to wait for the repaint to start */
+#define REFLOW_QUIET_MS   80    /* repaint is done after this much silence */
+#define REFLOW_TIMEOUT_MS 1500  /* give up and restore the size after this */
+#define REFLOW_MAX_BYTES  (8 << 20)
 /* Where to place the "abduco" directory storing all session socket files.
  * The first directory to succeed is used. */
 static struct Dir {

@@ -115,6 +115,30 @@ options.
 Be quiet, do not print informative messages.
 .It Fl r
 Read-only session, user input is ignored.
+.It Fl R Ar rows Ns Op Ar :never
+Repaint after a width change.
+Takes effect when creating a session.
+Many programs print their output once, wrapped to the width at that moment,
+so a terminal can't reflow it after the width changes, but they redraw their
+visible lines on
+.Dv SIGWINCH .
+Once a width change has settled, the server briefly reports a terminal
+.Ar rows
+tall, so the program redraws as much of its output as it can at the new
+width, then restores the real size.
+When the redraw used fewer lines than it was offered it is complete, and the
+clients' scrollback is cleared first
+.Pq Ql ESC[3J
+so a single copy remains;
+.Ar :never
+keeps the scrollback instead.
+Nothing happens on a change of height alone, or while the program is in the
+alternate screen.
+A
+.Dv KEY_REFLOW
+can be set in
+.Pa config.h
+to repaint on demand.
 .It Fl v
 Print version information and exit.
 .El

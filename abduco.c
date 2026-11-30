@@ -71,6 +71,7 @@ enum PacketType {
 	MSG_PID     = 5,
 	MSG_FOCUS   = 6,
 	MSG_RESTART = 7,
+	MSG_REFLOW  = 8,
 };
 
 typedef struct {
@@ -120,6 +121,12 @@ typedef struct {
 	char host[255];
 	char cwd[PATH_MAX];
 	bool read_pty;
+	bool alt_screen;            /* program is in the alternate screen */
+	int reflow_state;           /* REFLOW_IDLE, _SETTLING or _TALL */
+	long long reflow_deadline;  /* settle, first-byte or quiet deadline (ms) */
+	long long reflow_started;   /* when the tall pass began (ms) */
+	char *reflow_buf;           /* output held back during the tall pass */
+	size_t reflow_len, reflow_cap, reflow_lines;
 	char * const *argv;
 } Server;
 
@@ -127,6 +134,8 @@ static Server server = { .running = true, .exit_status = -1, .host = "@localhost
 static Client client;
 static struct termios orig_term, cur_term;
 static bool has_term, alternate_buffer, quiet, passthrough, no_altscreen;
+static unsigned short reflow_rows; /* -R: tall repaint size, 0 = off */
+static bool reflow_clear = true;  /* -R rows:never keeps the scrollback */
 
 static struct sockaddr_un sockaddr = {
 	.sun_family = AF_UNIX,
@@ -228,7 +237,7 @@ static void die(const char *s) {
 }
 
 static void usage(void) {
-	fprintf(stderr, "usage: abduco [-a|-A|-c|-n|-k] [-p] [-r] [-q] [-l] [-f] [-s] [-e detachkey] name command\n");
+	fprintf(stderr, "usage: abduco [-a|-A|-c|-n|-k] [-p] [-r] [-q] [-l] [-f] [-s] [-R rows[:never]] [-e detachkey] name command\n");
 	exit(EXIT_FAILURE);
 }
 
@@ -628,7 +637,7 @@ int main(int argc, char *argv[]) {
 	server.name = basename(argv[0]);
 	gethostname(server.host+1, sizeof(server.host) - 1);
 
-	while ((opt = getopt(argc, argv, "aAcklne:fpqrvs")) != -1) {
+	while ((opt = getopt(argc, argv, "aAcklne:fpqrvsR:")) != -1) {
 		switch (opt) {
 		case 'a':
 		case 'A':
@@ -662,6 +671,18 @@ int main(int argc, char *argv[]) {
 		case 's':
 			no_altscreen = true;
 			break;
+		case 'R': {
+			char *end;
+			long rows = strtol(optarg, &end, 10);
+			if (rows < 2 || rows > USHRT_MAX)
+				usage();
+			if (*end == ':' && !strcmp(end + 1, "never"))
+				reflow_clear = false;
+			else if (*end)
+				usage();
+			reflow_rows = rows;
+			break;
+		}
 		case 'v':
 			puts("abduco-"VERSION" © 2013-2018 Marc André Tanner");
 			exit(EXIT_SUCCESS);

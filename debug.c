@@ -18,6 +18,9 @@ static void print_packet(const char *prefix, Packet *pkt) {
 		[MSG_RESIZE]  = "RESIZE",
 		[MSG_EXIT]    = "EXIT",
 		[MSG_PID]     = "PID",
+		[MSG_FOCUS]   = "FOCUS",
+		[MSG_RESTART] = "RESTART",
+		[MSG_REFLOW]  = "REFLOW",
 	};
 	const char *type = "UNKNOWN";
 	if (pkt->type < countof(msgtype) && msgtype[pkt->type])
